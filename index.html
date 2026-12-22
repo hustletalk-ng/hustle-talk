@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Notes</title>
+<style>
+:root{--bg:#171329;--panel:#221c3b;--line:#3d3464;--text:#eeeaf8;--mute:#aaa2c6;--wax:#e58fa8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,sans-serif;color-scheme:dark}
+main,header{max-width:480px;margin:auto;padding:16px}
+h1{font:italic 2rem/1.15 Georgia,serif;margin:24px 0 8px}
+a,summary{color:var(--wax)}summary{margin-top:14px}
+p{color:var(--mute);overflow-wrap:anywhere}
+header{display:flex;gap:8px;justify-content:flex-end;position:sticky;top:0;background:var(--bg);z-index:3}
+button,input,textarea{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;width:100%}
+textarea{min-height:140px}
+label{display:block;margin-top:14px}
+button{cursor:pointer;margin-top:12px}
+.main{background:var(--wax);color:#2a0f19;border:0;font-weight:700}
+header button{width:auto;margin:0;padding:8px 14px}
+article{border-left:4px solid var(--wax);background:var(--panel);padding:12px 16px;margin-top:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.blur main{filter:blur(14px);pointer-events:none;user-select:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header hidden>
+  <button id="blurBtn">Blur</button>
+  <button id="exit" class="main">Quick exit</button>
+</header>
+<main>
+  <section id="gate">
+    <h1>Hustle Talk</h1>
+    <p>Broke, job hunting or tired of pretending? Talk here without your name shown.</p>
+    <p>For adults 18 and over. Enter your date of birth. It isn’t saved.</p>
+    <label>Date of birth <input type="date" id="dob"></label>
+    <label>Invite code <input type="password" id="code" autocomplete="off"></label>
+    <details><summary>House rules</summary><ol>
+      <li>Adults 18+ only.</li>
+      <li>No shaming. Being broke is not a character flaw.</li>
+      <li>Don’t name or identify anyone, including yourself.</li>
+      <li>No asking for money, loans, or bank, BVN, NIN or OTP details.</li>
+      <li>No adverts, investment schemes, betting tips or recruitment.</li>
+      <li>No threats, hate, sexual content or illegal offers.</li>
+      <li>Don’t screenshot or share other people’s posts.</li>
+      <li>Report harmful posts. Rule-breaking posts are removed.</li>
+    </ol></details>
+    <details><summary>Privacy notice</summary>
+      <p><b>Who runs this pilot:</b> [YOUR NAME], [EMAIL OR WHATSAPP].</p>
+      <p><b>What is handled:</b> your post (stored encrypted), its time, and any report. Your date of birth and invite code are not stored. Capsule notes stay in your browser. Supabase, GitHub and the code library host (jsDelivr) may receive technical data such as your IP address, and may process it outside Nigeria.</p>
+      <p><b>Why and on what basis:</b> to run and moderate this pilot, with your consent.</p>
+      <p><b>Who can read posts:</b> anyone with the invite code, including the organiser.</p>
+      <p><b>How long:</b> posts and reports are deleted when the 30-day pilot ends.</p>
+      <p><b>Your rights:</b> you may ask to see, correct or delete your data, object, or withdraw consent, by contacting the organiser. Give the post’s time so it can be found. You may also complain to the Nigeria Data Protection Commission (ndpc.gov.ng).</p>
+    </details>
+    <label><input type="checkbox" id="agree" style="width:auto"> I accept the rules and consent to the privacy notice.</label>
+    <button class="main" id="enter">Enter</button>
+    <p id="gateMsg" role="alert"></p>
+  </section>
+  <section id="app" hidden>
+    <details><summary>Need help now?</summary>
+      <p>In immediate danger, call <a href="tel:112">112</a>. To talk about suicidal thoughts or heavy distress, call SURPIN free on <a href="tel:08000787746">0800 078 7746</a>.</p>
+    </details>
+    <div id="wallBox" hidden>
+      <h1>The hustle wall</h1>
+      <p>Posts carry no name. Anyone with the invite code can read them.</p>
+      <label>Your post <textarea id="post" maxlength="500"></textarea></label>
+      <button class="main" id="send">Post</button>
+      <p id="wallMsg" role="status"></p>
+      <div id="wall"></div>
+    </div>
+    <details><summary>Extra: time capsule</summary>
+    <h1>Write to a later you</h1>
+    <p>Your note is encrypted and stays in this browser. There’s no passphrase recovery, and clearing browser data erases it.</p>
+    <label>Your note <textarea id="note" maxlength="3000"></textarea></label>
+    <label>Open on <input type="date" id="when"></label>
+    <label>Passphrase (8 or more characters) <input type="password" id="pass" autocomplete="off"></label>
+    <button class="main" id="seal">Seal note</button>
+    <p id="msg" role="status"></p>
+    <div id="list"></div>
+    </details>
+  </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const KEY = 'capsules';
+// Paste your two Supabase values between the quotes
+const SUPABASE_URL = '';
+const SUPABASE_KEY = '';
+let db, wallKey;
+
+async function showPosts(){
+  const {data, error} = await db.from('posts').select().order('id', {ascending:false}).limit(50);
+  if (error) return $('wallMsg').textContent = 'Couldn’t load the wall. Check the Supabase setup.';
+  const cards = [];
+  for (const p of data) {
+    try {
+      const out = await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(p.iv)}, wallKey, unb64(p.body));
+      const card = document.createElement('article');
+      card.textContent = new TextDecoder().decode(out) + '\n\n' + new Date(p.created_at).toLocaleString();
+      const flag = document.createElement('button');
+      flag.textContent = 'Report';
+      flag.onclick = async () => {
+        const {error} = await db.from('reports').insert({post_id:p.id});
+        flag.textContent = error ? 'Try again' : 'Reported';
+        flag.disabled = !error;
+      };
+      card.append(flag);
+      cards.push(card);
+    } catch {}
+  }
+  $('wall').replaceChildren(...cards);
+}
+
+async function startWall(code){
+  if (!SUPABASE_URL || !SUPABASE_KEY || db) return;
+  wallKey = await keyFrom(code, new TextEncoder().encode('night-wall'));
+  db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  $('wallBox').hidden = false;
+  db.channel('wall').on('postgres_changes', {event:'*', schema:'public', table:'posts'}, showPosts).subscribe();
+  showPosts();
+}
+// Paste your invite hash between the quotes (open the page with #setup to make one)
+const INVITE_HASH = '';
+async function inviteHash(code){
+  const enc = new TextEncoder();
+  const base = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveBits']);
+  return b64(await crypto.subtle.deriveBits({name:'PBKDF2', salt:enc.encode('midnight-capsule'), iterations:310000, hash:'SHA-256'}, base, 256));
+}
+const today = () => new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
+const save = d => localStorage.setItem(KEY, JSON.stringify(d));
+const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+async function keyFrom(pass, salt){
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations:310000, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+}
+
+$('enter').onclick = async () => {
+  const v = $('dob').value;
+  if (!v) return $('gateMsg').textContent = 'Choose your date of birth.';
+  const limit = (Number(today().slice(0,4)) - 18) + today().slice(4);
+  let blocked = false;
+  try { blocked = sessionStorage.getItem('no') === '1'; } catch {}
+  if (blocked || v > limit) {
+    try { sessionStorage.setItem('no','1'); } catch {}
+    return $('gateMsg').textContent = 'Sorry, this space is only for adults 18 and over.';
+  }
+  if (!$('agree').checked) return $('gateMsg').textContent = 'Please accept the rules and privacy notice.';
+  const code = $('code').value;
+  if (code.length < 10) return $('gateMsg').textContent = 'Enter an invite code of 10 or more characters.';
+  let hash;
+  try { hash = await inviteHash(code); }
+  catch { return $('gateMsg').textContent = 'Open this page from its https address.'; }
+  if (location.hash === '#setup') return $('gateMsg').textContent = 'Your invite hash: ' + hash;
+  if (hash !== INVITE_HASH) return $('gateMsg').textContent = 'That invite code isn’t right.';
+  $('code').value = '';
+  startWall(code);
+  $('gate').hidden = true;
+  $('app').hidden = false;
+  document.querySelector('header').hidden = false;
+  render();
+};
+
+$('seal').onclick = async () => {
+  const text = $('note').value.trim(), when = $('when').value, pass = $('pass').value;
+  if (!text || when <= today() || pass.length < 8)
+    return $('msg').textContent = 'Add a note, a future date and a passphrase of 8+ characters.';
+  try {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = await crypto.subtle.encrypt({name:'AES-GCM', iv}, await keyFrom(pass, salt), new TextEncoder().encode(text));
+    save([...load(), {when, salt:b64(salt), iv:b64(iv), data:b64(data)}]);
+    $('note').value = $('pass').value = '';
+    $('msg').textContent = 'Note sealed.';
+    render();
+  } catch { $('msg').textContent = 'Couldn’t save. Use the https address and turn off private browsing.'; }
+};
+
+function render(){
+  $('list').textContent = '';
+  load().forEach((c, i) => {
+    const card = document.createElement('article');
+    const locked = c.when > today();
+    card.textContent = locked ? 'Sealed until ' + c.when : 'Ready to open';
+    const open = document.createElement('button');
+    open.textContent = 'Open note';
+    open.onclick = async () => {
+      const pass = $('pass').value;
+      if (!pass) return $('msg').textContent = 'Type the note’s passphrase above, then tap Open note.';
+      try {
+        const out = await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(c.iv)}, await keyFrom(pass, unb64(c.salt)), unb64(c.data));
+        card.firstChild.textContent = new TextDecoder().decode(out);
+        $('pass').value = ''; open.remove();
+      } catch { $('msg').textContent = 'That passphrase doesn’t match this note.'; }
+    };
+    const del = document.createElement('button');
+    del.textContent = 'Delete';
+    del.onclick = () => {
+      if (del.textContent === 'Delete') return del.textContent = 'Tap again to delete';
+      const all = load(); all.splice(i,1); save(all); render();
+    };
+    if (!locked) card.append(open);
+    card.append(del);
+    $('list').append(card);
+  });
+}
+
+$('send').onclick = async () => {
+  const text = $('post').value.trim();
+  if (!text) return;
+  $('send').disabled = true;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const body = await crypto.subtle.encrypt({name:'AES-GCM', iv}, wallKey, new TextEncoder().encode(text));
+  const {error} = await db.from('posts').insert({iv:b64(iv), body:b64(body)});
+  $('send').disabled = false;
+  if (error) return $('wallMsg').textContent = 'Couldn’t post. Try again.';
+  $('post').value = $('wallMsg').textContent = '';
+  showPosts();
+};
+
+$('blurBtn').onclick = () => {
+  const on = document.body.classList.toggle('blur');
+  $('blurBtn').textContent = on ? 'Unblur' : 'Blur';
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && !$('app').hidden) { document.body.classList.add('blur'); $('blurBtn').textContent = 'Unblur'; }
+});
+$('exit').onclick = () => { document.body.innerHTML = ''; location.replace('https://www.wikipedia.org'); };
+window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+</script>
+</body>
+</html>
