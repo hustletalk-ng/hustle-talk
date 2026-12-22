@@ -16,6 +16,7 @@ p{color:var(--mute);overflow-wrap:anywhere}
 header{display:flex;gap:8px;justify-content:flex-end;position:sticky;top:0;background:var(--bg);z-index:3}
 button,input,textarea{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;width:100%}
 textarea{min-height:140px}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;min-height:52px}
 label{display:block;margin-top:14px}
 button{cursor:pointer;margin-top:12px}
 .main{background:var(--wax);color:#2a0f19;border:0;font-weight:700}
@@ -124,7 +125,7 @@ async function startWall(code){
   showPosts();
 }
 // Paste your invite hash between the quotes (open the page with #setup to make one)
-const INVITE_HASH = '';
+const INVITE_HASH = 'PPnA93CTZt4P909bWJVLkJLqhl914Vs4IvMvMleDEMo=';
 async function inviteHash(code){
   const enc = new TextEncoder();
   const base = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveBits']);
