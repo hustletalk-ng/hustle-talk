@@ -145,6 +145,12 @@ async function keyFrom(pass, salt){
   return crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations:310000, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
 }
 
+// A private invite link ending in #code=... fills in the code, then removes it from the address bar
+if (location.hash.startsWith('#code=')) {
+  try { $('code').value = decodeURIComponent(location.hash.slice(6)); } catch {}
+  history.replaceState(null, '', location.pathname + location.search);
+}
+
 $('enter').onclick = async () => {
   const v = $('dob').value;
   if (!v) return $('gateMsg').textContent = 'Choose your date of birth.';
